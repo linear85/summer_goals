@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Summer Goals</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <section class="access-gate" id="accessGate" aria-labelledby="accessTitle" hidden>
+      <form class="access-card" id="accessForm">
+        <p class="eyebrow">Private Tracker</p>
+        <h1 id="accessTitle">Enter password</h1>
+        <label for="accessPassword">
+          Password
+          <input id="accessPassword" type="password" autocomplete="current-password" required />
+        </label>
+        <p class="access-error" id="accessError" role="alert" hidden>That password did not work.</p>
+        <button class="primary-button" type="submit">Unlock</button>
+      </form>
+    </section>
+
+    <div class="app-shell" id="appShell" hidden>
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Summer Goals</p>
+          <h1 id="kidNameHeading">Daily Goal Tracker</h1>
+        </div>
+        <div class="date-controls" aria-label="Choose day">
+          <button class="icon-button" id="prevDay" type="button" title="Previous day" aria-label="Previous day">&lt;</button>
+          <button class="date-pill" id="todayButton" type="button">Today</button>
+          <input id="datePicker" type="date" aria-label="Selected date" />
+          <button class="icon-button" id="nextDay" type="button" title="Next day" aria-label="Next day">&gt;</button>
+          <button class="ghost-button lock-button" id="lockApp" type="button">Lock</button>
+        </div>
+      </header>
+
+      <main class="main-layout">
+        <section class="summary-band" aria-labelledby="summaryTitle">
+          <div class="summary-copy">
+            <p class="eyebrow" id="summaryDate">Today</p>
+            <h2 id="summaryTitle">Ready for today?</h2>
+            <p id="summaryLine">Pick a few wins and make them count.</p>
+          </div>
+          <div class="progress-cluster" aria-label="Daily progress">
+            <div class="progress-ring" id="progressRing">
+              <span id="progressPercent">0%</span>
+            </div>
+            <div class="summary-stats">
+              <span><strong id="completedCount">0</strong> done</span>
+              <span><strong id="pointCount">0</strong> points</span>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side-panel" aria-label="Profile and month">
+          <section class="panel-section profile-panel">
+            <div class="section-heading">
+              <h2>Profile</h2>
+              <button class="ghost-button" id="editProfile" type="button">Edit</button>
+            </div>
+            <div class="kid-switcher" id="kidSwitcher" aria-label="Choose kid"></div>
+            <div class="profile-card">
+              <div class="avatar" id="kidInitial">K</div>
+              <div>
+                <p class="profile-name" id="kidName">Kid</p>
+                <p class="profile-subtitle" id="rewardTargetLabel">Weekly goal: 100 points</p>
+              </div>
+            </div>
+            <div class="meter">
+              <div class="meter-track" aria-hidden="true">
+                <span id="rewardMeter"></span>
+              </div>
+              <p><span id="weeklyPoints">0</span> / <span id="rewardTarget">100</span> points this week</p>
+            </div>
+            <div class="data-actions" aria-label="Move tracker data">
+              <button class="ghost-button" id="exportData" type="button">Export</button>
+              <button class="ghost-button" id="importData" type="button">Import</button>
+              <input id="importFile" type="file" accept=".json,application/json" hidden />
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-heading">
+              <h2>Month</h2>
+              <span class="streak-pill" id="monthLabel">Month</span>
+            </div>
+            <div class="month-calendar" id="monthGrid" aria-label="Month progress"></div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-heading">
+              <h2>Weekly Statistics</h2>
+              <span class="streak-pill"><span id="weeklyStatTotal">0</span> pts</span>
+            </div>
+            <div class="category-stats" id="weeklyStats" aria-label="Weekly category points"></div>
+          </section>
+        </aside>
+
+        <section class="goal-workspace" aria-labelledby="goalsTitle">
+          <div class="workspace-toolbar">
+            <div>
+              <p class="eyebrow">Daily List</p>
+              <h2 id="goalsTitle">Goals</h2>
+            </div>
+            <div class="toolbar-actions">
+              <select id="categoryFilter" aria-label="Filter goals">
+                <option value="all">All goals</option>
+                <option value="math">Math</option>
+                <option value="move">Move</option>
+                <option value="music">Music</option>
+                <option value="read">Read &amp; Write</option>
+                <option value="health">Health</option>
+                <option value="chinese">Chinese</option>
+              </select>
+              <button class="primary-button" id="openGoalForm" type="button"><span>+</span>Add Goal</button>
+            </div>
+          </div>
+
+          <div class="goal-list" id="goalList"></div>
+
+          <form class="note-box" id="noteForm">
+            <label for="dailyNote">Daily note</label>
+            <textarea id="dailyNote" rows="4" placeholder="What made today feel good?"></textarea>
+            <button class="secondary-button" type="submit">Save Note</button>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="goalDialog">
+      <form method="dialog" class="dialog-card" id="goalForm">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow">Goal</p>
+            <h2 id="goalDialogTitle">Add Goal</h2>
+          </div>
+          <button class="icon-button" value="cancel" type="submit" title="Close" aria-label="Close">x</button>
+        </div>
+
+        <label>
+          Name
+          <input id="goalName" name="goalName" maxlength="60" required />
+        </label>
+
+        <div class="form-grid">
+          <label>
+            Category
+            <select id="goalCategory" name="goalCategory">
+              <option value="math">Math</option>
+              <option value="move">Move</option>
+              <option value="music">Music</option>
+              <option value="read">Read &amp; Write</option>
+              <option value="health">Health</option>
+              <option value="chinese">Chinese</option>
+            </select>
+          </label>
+          <label>
+            Points
+            <input id="goalPoints" name="goalPoints" type="number" min="1" max="50" value="10" required />
+          </label>
+        </div>
+
+        <label>
+          Details
+          <textarea id="goalDetails" name="goalDetails" rows="3" maxlength="120"></textarea>
+        </label>
+
+        <div class="dialog-actions">
+          <button class="danger-button" id="deleteGoal" type="button">Delete</button>
+          <div>
+            <button class="secondary-button" value="cancel" type="submit">Cancel</button>
+            <button class="primary-button" id="saveGoal" value="default" type="submit">Save</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="profileDialog">
+      <form method="dialog" class="dialog-card" id="profileForm">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow">Profile</p>
+            <h2>Edit Tracker</h2>
+          </div>
+          <button class="icon-button" value="cancel" type="submit" title="Close" aria-label="Close">x</button>
+        </div>
+
+        <label>
+          Name
+          <input id="profileName" name="profileName" maxlength="40" required />
+        </label>
+        <label>
+          Weekly point goal
+          <input id="profileRewardTarget" name="profileRewardTarget" type="number" min="10" max="1000" step="5" required />
+        </label>
+
+        <div class="dialog-actions end-only">
+          <button class="secondary-button" value="cancel" type="submit">Cancel</button>
+          <button class="primary-button" id="saveProfile" value="default" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="celebration-overlay" id="celebrationOverlay" role="status" aria-live="polite" hidden>
+      <div class="confetti-field" id="confettiField" aria-hidden="true"></div>
+      <div class="celebration-card">
+        <div class="thumbs-up" aria-hidden="true">👍</div>
+        <p class="eyebrow">Weekly Goal</p>
+        <h2>Great job!</h2>
+        <p id="celebrationText">You reached your weekly goal.</p>
+        <button class="primary-button" id="closeCelebration" type="button">Nice</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
