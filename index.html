@@ -47,8 +47,8 @@
               <span id="progressPercent">0%</span>
             </div>
             <div class="summary-stats">
+              <span><strong id="dailyGoalCount">0/100</strong> daily goal</span>
               <span><strong id="completedCount">0</strong> done</span>
-              <span><strong id="pointCount">0</strong> points</span>
             </div>
           </div>
         </section>
@@ -64,7 +64,7 @@
               <div class="avatar" id="kidInitial">K</div>
               <div>
                 <p class="profile-name" id="kidName">Kid</p>
-                <p class="profile-subtitle" id="rewardTargetLabel">Weekly goal: 100 points</p>
+                <p class="profile-subtitle" id="rewardTargetLabel">Daily goal: 100 pts | Weekly goal: 100 pts</p>
               </div>
             </div>
             <div class="meter">
@@ -191,6 +191,10 @@
           <input id="profileName" name="profileName" maxlength="40" required />
         </label>
         <label>
+          Daily point goal
+          <input id="profileDailyTarget" name="profileDailyTarget" type="number" min="1" max="1000" step="5" required />
+        </label>
+        <label>
           Weekly point goal
           <input id="profileRewardTarget" name="profileRewardTarget" type="number" min="10" max="1000" step="5" required />
         </label>
@@ -202,12 +206,30 @@
       </form>
     </dialog>
 
+    <dialog id="exportDialog">
+      <div class="dialog-card export-card">
+        <div class="dialog-header">
+          <div>
+            <p class="eyebrow">Backup</p>
+            <h2>Exported Data</h2>
+          </div>
+          <button class="icon-button" id="closeExport" type="button" title="Close" aria-label="Close">x</button>
+        </div>
+        <p class="export-help">If a file did not appear in Downloads, copy this data and save it in a text file ending in .json.</p>
+        <textarea id="exportBackupData" rows="10" readonly aria-label="Exported tracker data"></textarea>
+        <div class="dialog-actions end-only">
+          <button class="secondary-button" id="selectExportData" type="button">Select All</button>
+          <button class="primary-button" id="copyExportData" type="button">Copy Data</button>
+        </div>
+      </div>
+    </dialog>
+
     <div class="celebration-overlay" id="celebrationOverlay" role="status" aria-live="polite" hidden>
       <div class="confetti-field" id="confettiField" aria-hidden="true"></div>
       <div class="celebration-card">
         <div class="thumbs-up" aria-hidden="true">👍</div>
-        <p class="eyebrow">Weekly Goal</p>
-        <h2>Great job!</h2>
+        <p class="eyebrow" id="celebrationEyebrow">Weekly Goal</p>
+        <h2 id="celebrationTitle">Great job!</h2>
         <p id="celebrationText">You reached your weekly goal.</p>
         <button class="primary-button" id="closeCelebration" type="button">Nice</button>
       </div>

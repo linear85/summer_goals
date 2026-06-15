@@ -1,6 +1,8 @@
 const STORAGE_KEY = "summer-daily-goal-tracker-v1";
 const ACCESS_SESSION_KEY = "summer-daily-goal-tracker-unlocked";
 const ACCESS_PASSWORD = "summer2026";
+const DEFAULT_DAILY_TARGET = 100;
+const DAILY_TARGET_SETTINGS_VERSION = 2;
 
 const categories = {
   math: { label: "Math", bg: "#e0e7ff", ink: "#3730a3" },
@@ -46,6 +48,7 @@ const defaultGoals = [
 ];
 
 const defaultState = {
+  dailyTargetSettingsVersion: DAILY_TARGET_SETTINGS_VERSION,
   activeKidId: "kid-1",
   kids: [createKid("kid-1", "Kid 1"), createKid("kid-2", "Kid 2")],
 };
@@ -69,8 +72,8 @@ const els = {
   summaryLine: document.querySelector("#summaryLine"),
   progressRing: document.querySelector("#progressRing"),
   progressPercent: document.querySelector("#progressPercent"),
+  dailyGoalCount: document.querySelector("#dailyGoalCount"),
   completedCount: document.querySelector("#completedCount"),
-  pointCount: document.querySelector("#pointCount"),
   prevDay: document.querySelector("#prevDay"),
   nextDay: document.querySelector("#nextDay"),
   todayButton: document.querySelector("#todayButton"),
@@ -100,8 +103,16 @@ const els = {
   importData: document.querySelector("#importData"),
   importFile: document.querySelector("#importFile"),
   profileName: document.querySelector("#profileName"),
+  profileDailyTarget: document.querySelector("#profileDailyTarget"),
   profileRewardTarget: document.querySelector("#profileRewardTarget"),
+  exportDialog: document.querySelector("#exportDialog"),
+  exportBackupData: document.querySelector("#exportBackupData"),
+  closeExport: document.querySelector("#closeExport"),
+  selectExportData: document.querySelector("#selectExportData"),
+  copyExportData: document.querySelector("#copyExportData"),
   celebrationOverlay: document.querySelector("#celebrationOverlay"),
+  celebrationEyebrow: document.querySelector("#celebrationEyebrow"),
+  celebrationTitle: document.querySelector("#celebrationTitle"),
   celebrationText: document.querySelector("#celebrationText"),
   confettiField: document.querySelector("#confettiField"),
   closeCelebration: document.querySelector("#closeCelebration"),
@@ -114,16 +125,18 @@ let editingGoalId = null;
 let toastTimer = null;
 let celebrationTimer = null;
 
-function createKid(id, name, goals = defaultGoals, weeklyTarget = 100) {
+function createKid(id, name, goals = defaultGoals, weeklyTarget = 100, dailyTarget = DEFAULT_DAILY_TARGET) {
   return {
     id,
     profile: {
       name,
+      dailyTarget: normalizePointTarget(dailyTarget, DEFAULT_DAILY_TARGET),
       weeklyTarget,
     },
     goals: goals.map((goal) => ({ ...goal, category: normalizeCategory(goal.category), active: goal.active !== false })),
     days: {},
     celebrations: {
+      dailyGoalDays: [],
       weeklyGoalWeeks: [],
     },
   };
@@ -139,18 +152,20 @@ function cloneGoalsForNewKid(goals) {
 
 function normalizeKid(kid, fallbackId, fallbackName) {
   const source = kid && typeof kid === "object" ? kid : {};
-  const profile = { weeklyTarget: 100, name: fallbackName, ...source.profile };
+  const profile = { dailyTarget: DEFAULT_DAILY_TARGET, weeklyTarget: 100, name: fallbackName, ...source.profile };
   const goals = Array.isArray(source.goals) ? source.goals : structuredClone(defaultGoals);
 
   return {
     id: source.id || fallbackId,
     profile: {
       name: (profile.name || fallbackName).trim() || fallbackName,
+      dailyTarget: normalizePointTarget(profile.dailyTarget, DEFAULT_DAILY_TARGET),
       weeklyTarget: Math.max(10, Number(profile.weeklyTarget) || 100),
     },
     goals: goals.map((goal) => ({ ...goal, category: normalizeCategory(goal.category), active: goal.active !== false })),
     days: source.days && typeof source.days === "object" ? source.days : {},
     celebrations: {
+      dailyGoalDays: Array.isArray(source.celebrations?.dailyGoalDays) ? source.celebrations.dailyGoalDays : [],
       weeklyGoalWeeks: Array.isArray(source.celebrations?.weeklyGoalWeeks) ? source.celebrations.weeklyGoalWeeks : [],
     },
   };
@@ -161,19 +176,22 @@ function normalizeState(parsed) {
 
   if (Array.isArray(parsed.kids)) {
     const kids = parsed.kids.map((kid, index) => normalizeKid(kid, `kid-${index + 1}`, `Kid ${index + 1}`));
-    if (kids.length === 1) kids.push(createKid("kid-2", "Kid 2", cloneGoalsForNewKid(kids[0].goals), kids[0].profile.weeklyTarget));
+    if (kids.length === 1) {
+      kids.push(createKid("kid-2", "Kid 2", cloneGoalsForNewKid(kids[0].goals), kids[0].profile.weeklyTarget, kids[0].profile.dailyTarget));
+    }
     if (!kids.length) return structuredClone(defaultState);
-    return {
+    return applyDailyTargetMigration({
+      dailyTargetSettingsVersion: Number(parsed.dailyTargetSettingsVersion) || 0,
       activeKidId: kids.some((kid) => kid.id === parsed.activeKidId) ? parsed.activeKidId : kids[0].id,
       kids,
-    };
+    });
   }
 
   const loadedGoals = Array.isArray(parsed.goals) ? parsed.goals : structuredClone(defaultGoals);
   const firstKid = normalizeKid(
     {
       id: "kid-1",
-      profile: { name: parsed.profile?.name || "Kid 1", weeklyTarget: parsed.profile?.weeklyTarget || 100 },
+      profile: { name: parsed.profile?.name || "Kid 1", dailyTarget: parsed.profile?.dailyTarget || DEFAULT_DAILY_TARGET, weeklyTarget: parsed.profile?.weeklyTarget || 100 },
       goals: loadedGoals,
       days: parsed.days,
       celebrations: parsed.celebrations,
@@ -181,11 +199,22 @@ function normalizeState(parsed) {
     "kid-1",
     "Kid 1",
   );
-  const secondKid = createKid("kid-2", "Kid 2", cloneGoalsForNewKid(firstKid.goals), firstKid.profile.weeklyTarget);
-  return {
+  const secondKid = createKid("kid-2", "Kid 2", cloneGoalsForNewKid(firstKid.goals), firstKid.profile.weeklyTarget, firstKid.profile.dailyTarget);
+  return applyDailyTargetMigration({
+    dailyTargetSettingsVersion: 0,
     activeKidId: firstKid.id,
     kids: [firstKid, secondKid],
-  };
+  });
+}
+
+function applyDailyTargetMigration(normalizedState) {
+  if (normalizedState.dailyTargetSettingsVersion >= DAILY_TARGET_SETTINGS_VERSION) return normalizedState;
+
+  normalizedState.kids.forEach((kid) => {
+    kid.profile.dailyTarget = DEFAULT_DAILY_TARGET;
+  });
+  normalizedState.dailyTargetSettingsVersion = DAILY_TARGET_SETTINGS_VERSION;
+  return normalizedState;
 }
 
 function loadState() {
@@ -214,6 +243,10 @@ function getKidTheme(kid) {
 function normalizeCategory(category) {
   if (categories[category]) return category;
   return categoryMigration[category] || "math";
+}
+
+function normalizePointTarget(value, fallback) {
+  return Math.max(1, Math.round(Number(value) || fallback));
 }
 
 function saveState() {
@@ -273,13 +306,16 @@ function getDayStats(dateKey) {
   const completed = dayCompletedIds(dateKey);
   const completeGoals = goals.filter((goal) => completed.has(goal.id));
   const points = completeGoals.reduce((sum, goal) => sum + Number(goal.points || 0), 0);
-  const percent = goals.length ? Math.round((completeGoals.length / goals.length) * 100) : 0;
+  const dailyTarget = normalizePointTarget(activeKid().profile.dailyTarget, DEFAULT_DAILY_TARGET);
+  const percent = dailyTarget ? Math.min(100, Math.round((points / dailyTarget) * 100)) : 0;
   return {
     total: goals.length,
     done: completeGoals.length,
     points,
+    dailyTarget,
+    pointsToGoal: Math.max(0, dailyTarget - points),
     percent,
-    isComplete: goals.length > 0 && completeGoals.length === goals.length,
+    isComplete: goals.length > 0 && points >= dailyTarget,
   };
 }
 
@@ -349,6 +385,7 @@ function render() {
   renderWeeklyStats();
   renderGoals();
   renderNote();
+  checkDailyGoalCelebration();
   checkWeeklyGoalCelebration();
   saveState();
 }
@@ -357,6 +394,7 @@ function renderProfile() {
   const kid = activeKid();
   const name = kid.profile.name.trim() || "Kid";
   const initial = name.charAt(0).toUpperCase() || "K";
+  const dailyTarget = normalizePointTarget(kid.profile.dailyTarget, DEFAULT_DAILY_TARGET);
   const weeklyTarget = Number(kid.profile.weeklyTarget) || 100;
   const weeklyPoints = getWeekPoints(selectedDate);
   const rewardPercent = Math.min(100, Math.round((weeklyPoints / weeklyTarget) * 100));
@@ -365,7 +403,7 @@ function renderProfile() {
   els.kidNameHeading.textContent = `${name}'s Daily Goal Tracker`;
   els.kidName.textContent = name;
   els.kidInitial.textContent = initial;
-  els.rewardTargetLabel.textContent = `Weekly goal: ${weeklyTarget} points`;
+  els.rewardTargetLabel.textContent = `Daily goal: ${dailyTarget} pts | Weekly goal: ${weeklyTarget} pts`;
   els.rewardTarget.textContent = weeklyTarget;
   els.weeklyPoints.textContent = weeklyPoints;
   els.rewardMeter.style.width = `${rewardPercent}%`;
@@ -390,7 +428,7 @@ function renderKidSwitcher() {
 
 function switchKid(kidId) {
   if (kidId === state.activeKidId) return;
-  hideWeeklyCelebration();
+  hideCelebration();
   state.activeKidId = kidId;
   editingGoalId = null;
   els.categoryFilter.value = "all";
@@ -398,12 +436,29 @@ function switchKid(kidId) {
   render();
 }
 
+function getDailyCelebrationKey(dateKey, dailyTarget) {
+  return `${dateKey}:${dailyTarget}`;
+}
+
 function getWeekCelebrationKey(dateKey, weeklyTarget) {
   return `${getWeekStart(dateKey)}:${weeklyTarget}`;
 }
 
+function checkDailyGoalCelebration() {
+  const kid = activeKid();
+  const stats = getDayStats(selectedDate);
+  const dayKey = getDailyCelebrationKey(selectedDate, stats.dailyTarget);
+  const celebratedDays = kid.celebrations.dailyGoalDays;
+
+  if (!stats.isComplete || celebratedDays.includes(dayKey)) return;
+
+  celebratedDays.push(dayKey);
+  showDailyCelebration(stats.points, stats.dailyTarget);
+}
+
 function checkWeeklyGoalCelebration() {
   const kid = activeKid();
+  if (!els.celebrationOverlay.hidden) return;
   const weeklyTarget = Number(kid.profile.weeklyTarget) || 100;
   const weeklyPoints = getWeekPoints(selectedDate);
   const weekKey = getWeekCelebrationKey(selectedDate, weeklyTarget);
@@ -415,15 +470,25 @@ function checkWeeklyGoalCelebration() {
   showWeeklyCelebration(weeklyPoints, weeklyTarget);
 }
 
+function showDailyCelebration(points, dailyTarget) {
+  showCelebration("Daily Goal", "Nice work!", `${points} / ${dailyTarget} points earned today.`);
+}
+
 function showWeeklyCelebration(weeklyPoints, weeklyTarget) {
-  els.celebrationText.textContent = `${weeklyPoints} / ${weeklyTarget} points earned this week.`;
+  showCelebration("Weekly Goal", "Great job!", `${weeklyPoints} / ${weeklyTarget} points earned this week.`);
+}
+
+function showCelebration(eyebrow, title, message) {
+  els.celebrationEyebrow.textContent = eyebrow;
+  els.celebrationTitle.textContent = title;
+  els.celebrationText.textContent = message;
   renderConfetti();
   els.celebrationOverlay.hidden = false;
   window.clearTimeout(celebrationTimer);
-  celebrationTimer = window.setTimeout(hideWeeklyCelebration, 6200);
+  celebrationTimer = window.setTimeout(hideCelebration, 6200);
 }
 
-function hideWeeklyCelebration() {
+function hideCelebration() {
   window.clearTimeout(celebrationTimer);
   els.celebrationOverlay.hidden = true;
   els.confettiField.innerHTML = "";
@@ -458,21 +523,21 @@ function renderSummary() {
   els.summaryDate.textContent = dateLabel;
   els.progressRing.style.setProperty("--progress", `${stats.percent}%`);
   els.progressPercent.textContent = `${stats.percent}%`;
+  els.dailyGoalCount.textContent = `${stats.points}/${stats.dailyTarget}`;
   els.completedCount.textContent = `${stats.done}/${stats.total}`;
-  els.pointCount.textContent = stats.points;
 
   if (!stats.total) {
     els.summaryTitle.textContent = "Add a goal to start.";
     els.summaryLine.textContent = "A short list is easier to finish well.";
   } else if (stats.isComplete) {
-    els.summaryTitle.textContent = `${name} finished the day.`;
-    els.summaryLine.textContent = "Every goal is checked off.";
-  } else if (stats.done > 0) {
-    els.summaryTitle.textContent = `${stats.total - stats.done} goal${stats.total - stats.done === 1 ? "" : "s"} left.`;
-    els.summaryLine.textContent = "The list is moving.";
+    els.summaryTitle.textContent = `${name} reached the daily goal.`;
+    els.summaryLine.textContent = `${stats.points} points earned today.`;
+  } else if (stats.points > 0) {
+    els.summaryTitle.textContent = `${stats.pointsToGoal} point${stats.pointsToGoal === 1 ? "" : "s"} to the daily goal.`;
+    els.summaryLine.textContent = `${stats.done}/${stats.total} goals checked off.`;
   } else {
     els.summaryTitle.textContent = "Ready for today?";
-    els.summaryLine.textContent = "Pick a few wins and make them count.";
+    els.summaryLine.textContent = `Earn ${stats.dailyTarget} points to complete the day.`;
   }
 }
 
@@ -498,13 +563,24 @@ function renderMonth() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "month-day";
-    button.textContent = formatDate(dateKey, { day: "numeric" });
-    button.setAttribute("aria-label", `Show ${formatDate(dateKey, { weekday: "long", month: "long", day: "numeric" })}`);
-    button.title = `${stats.percent}% complete`;
+    const dayNumber = document.createElement("span");
+    dayNumber.className = "month-day-number";
+    dayNumber.textContent = formatDate(dateKey, { day: "numeric" });
+    button.append(dayNumber);
+    const dayLabel = formatDate(dateKey, { weekday: "long", month: "long", day: "numeric" });
+    button.setAttribute("aria-label", `Show ${dayLabel}${stats.isComplete ? ", daily goal reached" : ""}`);
+    button.title = `${stats.points}/${stats.dailyTarget} points${stats.isComplete ? " - daily goal reached" : ""}`;
 
     if (activeWeek.has(dateKey)) button.classList.add("active-week");
     if (date.getMonth() !== selectedMonth) button.classList.add("outside-month");
-    if (stats.isComplete) button.classList.add("complete");
+    if (stats.isComplete) {
+      const smiley = document.createElement("span");
+      smiley.className = "month-smiley";
+      smiley.textContent = "☺";
+      smiley.setAttribute("aria-hidden", "true");
+      button.classList.add("complete");
+      button.append(smiley);
+    }
     if (dateKey === selectedDate) button.classList.add("selected");
 
     button.addEventListener("click", () => {
@@ -778,6 +854,7 @@ function deleteCurrentGoal() {
 function openProfileDialog() {
   const kid = activeKid();
   els.profileName.value = kid.profile.name;
+  els.profileDailyTarget.value = normalizePointTarget(kid.profile.dailyTarget, DEFAULT_DAILY_TARGET);
   els.profileRewardTarget.value = kid.profile.weeklyTarget;
   els.profileDialog.showModal();
   els.profileName.focus();
@@ -792,6 +869,7 @@ function handleProfileSubmit(event) {
 
   const kid = activeKid();
   kid.profile.name = els.profileName.value.trim() || "Kid";
+  kid.profile.dailyTarget = normalizePointTarget(els.profileDailyTarget.value, DEFAULT_DAILY_TARGET);
   kid.profile.weeklyTarget = Math.max(10, Number(els.profileRewardTarget.value) || 100);
   els.profileDialog.close();
   showToast("Profile saved.");
@@ -809,8 +887,33 @@ function exportTrackerData() {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
-  showToast("Tracker data exported.");
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  els.exportBackupData.value = data;
+  els.exportDialog.showModal();
+  els.exportBackupData.focus();
+  els.exportBackupData.select();
+  showToast("Backup data is ready.");
+}
+
+function closeExportDialog() {
+  els.exportDialog.close();
+}
+
+function selectExportData() {
+  els.exportBackupData.focus();
+  els.exportBackupData.select();
+}
+
+async function copyExportData() {
+  selectExportData();
+
+  try {
+    await navigator.clipboard.writeText(els.exportBackupData.value);
+    showToast("Backup data copied.");
+  } catch {
+    document.execCommand("copy");
+    showToast("Backup data selected.");
+  }
 }
 
 function openImportPicker() {
@@ -826,7 +929,7 @@ async function importTrackerData(event) {
     const parsed = JSON.parse(await file.text());
     if (!isImportableState(parsed)) throw new Error("This is not tracker data.");
 
-    hideWeeklyCelebration();
+    hideCelebration();
     state = normalizeState(parsed);
     editingGoalId = null;
     els.categoryFilter.value = "all";
@@ -844,7 +947,7 @@ function isAccessUnlocked() {
 }
 
 function showAccessGate() {
-  hideWeeklyCelebration();
+  hideCelebration();
   delete document.body.dataset.kidTheme;
   els.appShell.hidden = true;
   els.accessGate.hidden = false;
@@ -924,10 +1027,13 @@ els.goalForm.addEventListener("submit", handleGoalSubmit);
 els.deleteGoal.addEventListener("click", deleteCurrentGoal);
 els.editProfile.addEventListener("click", openProfileDialog);
 els.exportData.addEventListener("click", exportTrackerData);
+els.closeExport.addEventListener("click", closeExportDialog);
+els.selectExportData.addEventListener("click", selectExportData);
+els.copyExportData.addEventListener("click", copyExportData);
 els.importData.addEventListener("click", openImportPicker);
 els.importFile.addEventListener("change", importTrackerData);
 els.profileForm.addEventListener("submit", handleProfileSubmit);
-els.closeCelebration.addEventListener("click", hideWeeklyCelebration);
+els.closeCelebration.addEventListener("click", hideCelebration);
 
 els.noteForm.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -942,6 +1048,10 @@ els.goalDialog.addEventListener("click", (event) => {
 
 els.profileDialog.addEventListener("click", (event) => {
   if (event.target === els.profileDialog) els.profileDialog.close();
+});
+
+els.exportDialog.addEventListener("click", (event) => {
+  if (event.target === els.exportDialog) closeExportDialog();
 });
 
 initializeAccess();
